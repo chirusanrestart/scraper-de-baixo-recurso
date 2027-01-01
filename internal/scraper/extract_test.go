@@ -1,6 +1,9 @@
 package scraper
 
-import "testing"
+import (
+	"net"
+	"testing"
+)
 
 func TestParsePlaylist(t *testing.T) {
 	input := "#EXTM3U\n#EXTINF:-1 tvg-logo=\"logo.png\" group-title=\"News\",Canal\nhttps://example.com/live.m3u8\n"
@@ -12,8 +15,11 @@ func TestParsePlaylist(t *testing.T) {
 }
 
 func TestRejectPrivateIP(t *testing.T) {
-	if validate := isPublicIP([]byteToIP("127.0.0.1")); validate { t.Fatal("loopback não deve ser público") }
+	for _, raw := range []string{"127.0.0.1", "10.0.0.1", "192.168.1.1", "::1", "169.254.1.1"} {
+		if isPublicIP(net.ParseIP(raw)) { t.Fatalf("%s não deveria ser público", raw) }
+	}
 }
 
-type byteToIP string
-func (s byteToIP) String() string { return string(s) }
+func TestAcceptPublicIP(t *testing.T) {
+	if !isPublicIP(net.ParseIP("1.1.1.1")) { t.Fatal("IP público foi rejeitado") }
+}
