@@ -1,0 +1,15 @@
+{
+  "name": "@chiru/scraper-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/worker.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cheerio": "^1.1.2",
+    "happy-dom": "^18.0.1"
+  }
+}
