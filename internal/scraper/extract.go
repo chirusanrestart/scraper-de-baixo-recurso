@@ -25,9 +25,14 @@ func (c *Client) Run(ctx context.Context, mode, raw string) (any, error) {
 	if !strings.Contains(strings.ToLower(contentType), "html") && !strings.Contains(strings.ToLower(contentType), "text/") {
 		return nil, errors.New("a URL não retornou conteúdo textual/HTML")
 	}
-	base, _ := url.Parse(raw)
+	return parsePage(raw, body, mode)
+}
+
+func parsePage(raw string, body []byte, mode string) (PageResult, error) {
+	base, err := url.Parse(raw)
+	if err != nil { return PageResult{}, err }
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(body)))
-	if err != nil { return nil, err }
+	if err != nil { return PageResult{}, err }
 	result := PageResult{URL: raw}
 	result.Title = strings.TrimSpace(doc.Find("title").First().Text())
 	result.Description, _ = doc.Find(`meta[name="description"], meta[property="og:description"]`).First().Attr("content")
