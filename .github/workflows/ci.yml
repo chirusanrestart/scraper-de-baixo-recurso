@@ -41,6 +41,8 @@ jobs:
         with:
           go-version: "1.24.x"
           cache: true
+      - name: Download dependencies
+        run: go mod download
       - name: Test native host
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: go test ./...
@@ -60,8 +62,8 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: node/package-lock.json
-      - run: npm ci
+          cache-dependency-path: node/package.json
+      - run: npm install --no-audit --no-fund
         working-directory: node
       - run: npm test
         working-directory: node
