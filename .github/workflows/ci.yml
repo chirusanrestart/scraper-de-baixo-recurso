@@ -2,19 +2,32 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
+# Active runs are never cancelled when newer runs are queued.
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  go:
+  go-test:
+    name: Go tests (Linux amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: true
+      - run: go mod download
+      - run: go test -race -count=1 ./...
+      - run: go vet ./...
+
+  go-build:
+    name: Go build (${{ matrix.goarch }})
+    needs: go-test
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +38,44 @@ jobs:
             goarm: ""
           - goarch: amd64
             goarm: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: true
+      - name: Build Linux binary
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: "0"
+        run: mkdir -p dist && go build -trimpath -ldflags="-s -w" -o "dist/scraper-linux-${{ matrix.goarch }}" ./cmd/scraper
+
+  node-test:
+    name: Node tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: node/package.json
+      - name: Install dependencies
+        working-directory: node
+        run: npm install --no-audit --no-fund
+      - name: Run tests
+        working-directory: node
+        run: npm test
+
+  integration:
+    name: Go + Node worker smoke test
+    needs: [go-test, node-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,28 +83,17 @@ jobs:
         with:
           go-version: "1.24.x"
           cache: true
-      - run: go mod download
-      - name: Test native host
-        if: matrix.goarch == 'amd64'
-        run: go test ./...
-      - name: Cross-compile Linux (Termux uses Linux ABI)
-        env:
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          GOARM: ${{ matrix.goarm }}
-          CGO_ENABLED: "0"
-        run: go build -trimpath -ldflags="-s -w" -o /tmp/scraper ./cmd/scraper
-
-  node:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: node/package.json
-      - run: npm install --no-audit --no-fund
+      - name: Install Node dependencies
         working-directory: node
-      - run: npm test
-        working-directory: node
+        run: npm install --no-audit --no-fund
+      - name: Build CLI
+        run: go build -o scraper ./cmd/scraper
+      - name: Check CLI and worker
+        run: |
+          ./scraper version
+          node node/src/worker.js <<'EOF'
+          {"id":"smoke-1","op":"parse-html","url":"https://example.com/","html":"<html><head><title>Smoke</title></head><body><img src='/a.jpg'></body></html>"}
+          EOF
